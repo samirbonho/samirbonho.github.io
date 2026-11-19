@@ -14,8 +14,8 @@ export const CONFIG = {
   INTERVALO_POS_MS: 3000,    // envio de "pos" ao Arduino
   GPS_VALIDADE_MS: 10000,    // leitura de GPS mais velha que isso não é enviada
   PENALIDADE_S: 60,          // por palpite errado
-  TIMEOUT_RESPOSTA_MS: 3000, // espera pela resposta do Arduino
-  TENTATIVAS: 2,             // reenvios em caso de timeout (exceto "chk")
+  TIMEOUT_RESPOSTA_MS: 5000, // espera pela resposta do Arduino
+  TENTATIVAS: 3,             // reenvios em caso de timeout (exceto "chk")
   TOLERANCIA_DIVERGENCIA_M: 1.5, // perto da fronteira de uma faixa, não acusa divergência
 
   ARQUIVO_GABARITO: 'gabarito.enc',
@@ -32,7 +32,7 @@ export const CONFIG = {
     comprovante: 'entry.0000000006',
   },
 
-  // Bluetooth (módulo serial BLE padrão HM-10)
+  // Bluetooth (módulo serial BLE padrão HM-10 - Ou no HC-05 com firmware BLE)
   BLE_SERVICO: 0xffe0,
   BLE_CARACTERISTICA: 0xffe1,
   BLE_TAM_PEDACO: 20,
