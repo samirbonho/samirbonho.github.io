@@ -13,6 +13,7 @@ export class TransporteBLE {
     this.decoder = new TextDecoder();
     this.encoder = new TextEncoder();
     this.filaEscrita = Promise.resolve();
+    this._aoMudar = (ev) => this._receber(ev.target.value);
   }
 
   static disponivel() {
@@ -41,18 +42,36 @@ export class TransporteBLE {
   }
 
   // Reconecta ao mesmo dispositivo, sem abrir a lista.
+  // Desiste depois de 12 s, para que uma tentativa pendurada não bloqueie as próximas.
   async reconectar() {
     if (!this.dispositivo) throw new Error('Nenhum dispositivo escolhido.');
-    await this._abrir();
+    let timer;
+    const limite = new Promise((_, rejeitar) => {
+      timer = setTimeout(() => rejeitar(new Error('Tempo esgotado ao reconectar.')), 12000);
+    });
+    try {
+      await Promise.race([this._abrir(), limite]);
+    } catch (e) {
+      this.carac = null;
+      try { this.dispositivo.gatt.disconnect(); } catch (_) { /* ignora */ }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async _abrir() {
+    if (this.carac) this.carac.removeEventListener('characteristicvaluechanged', this._aoMudar);
+    this.carac = null;
     const servidor = await this.dispositivo.gatt.connect();
     const servico = await servidor.getPrimaryService(CONFIG.BLE_SERVICO);
-    this.carac = await servico.getCharacteristic(CONFIG.BLE_CARACTERISTICA);
+    const carac = await servico.getCharacteristic(CONFIG.BLE_CARACTERISTICA);
     this.buffer = '';
-    this.carac.addEventListener('characteristicvaluechanged', (ev) => this._receber(ev.target.value));
-    await this.carac.startNotifications();
+    this.decoder = new TextDecoder();
+    carac.removeEventListener('characteristicvaluechanged', this._aoMudar); // evita listener duplicado
+    carac.addEventListener('characteristicvaluechanged', this._aoMudar);
+    await carac.startNotifications();
+    this.carac = carac;
   }
 
   _receber(dataView) {
@@ -69,7 +88,7 @@ export class TransporteBLE {
   // Envia uma linha (já com \n), em pedaços de 20 bytes, um após o outro.
   enviar(linha) {
     const bytes = this.encoder.encode(linha);
-    this.filaEscrita = this.filaEscrita.then(async () => {
+    const tarefa = this.filaEscrita.then(async () => {
       if (!this.conectado) throw new Error('Desconectado.');
       const comResposta = this.carac.properties.write;
       for (let i = 0; i < bytes.length; i += CONFIG.BLE_TAM_PEDACO) {
@@ -78,7 +97,9 @@ export class TransporteBLE {
         else await this.carac.writeValueWithoutResponse(pedaco);
       }
     });
-    return this.filaEscrita;
+    // Uma escrita que falha (ex.: Arduino desligado) não pode travar as seguintes.
+    this.filaEscrita = tarefa.catch(() => {});
+    return tarefa;
   }
 
   desconectar() {
